@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Blooming Lily Bouquet</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* லோடிங் / எரர் மெசேஜ் */
+        #status-msg {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255, 182, 193, 0.8);
+            font-size: 15px;
+            z-index: 0;
+            text-align: center;
+            pointer-events: none;
+        }
+
+        /* வலது பக்க இமேஜ் ஃபிரேம் (Fixed Size) */
+        .photo-wrapper {
+            position: fixed;
+            right: 12%;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 310px;
+            height: 390px;
+            z-index: 2;
+            pointer-events: none;
+            display: none;
+        }
+
+        .photo-wrapper.active {
+            display: block;
+        }
+
+        .photo-card {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            overflow: hidden;
+            opacity: 0;
+            transform: scale(0.1);
+            box-shadow: 0 0 35px rgba(255, 105, 180, 0.55), 
+                        0 0 70px rgba(255, 20, 147, 0.25);
+            border: 2px solid rgba(255, 182, 193, 0.45);
+            transition: 
+                opacity 1.2s ease-out,
+                transform 1.4s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 1.4s ease-in-out 0.6s;
+        }
+
+        .photo-card.reveal {
+            opacity: 1;
+            transform: scale(1);
+            border-radius: 14px;
+        }
+
+        .photo-card img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        @media (max-width: 768px) {
+            .photo-wrapper {
+                right: 50%;
+                top: auto;
+                bottom: 6%;
+                transform: translateX(50%);
+                width: 220px;
+                height: 270px;
+            }
+        }
+    </style>
+
+    <!-- நவீன மற்றும் வேகமான ES Module Import Map -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="status-msg">Loading 3D Flowers...</div>
+    <div id="canvas-container"></div>
+
+    <!-- வலது பக்க இமேஜ் பகுதி (இமேஜ் இல்லையெனில் பிளாங்காக இருக்கும்) -->
+    <div class="photo-wrapper" id="photoWrapper">
+        <div class="photo-card" id="photoCard">
+            <img id="displayImage" src="" alt="">
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        const statusMsg = document.getElementById('status-msg');
+
+        try {
+            // =========================================================================
+            // 1. இமேஜ் செட்டிங்ஸ் (இங்கு உங்கள் போட்டோ பெயரை / URL-ஐ கொடுக்கவும்)
+            // உதாரணம்: const IMAGE_URL = "photo.jpg";
+            // காலியாக ("") விட்டால் வலது பக்கம் முழுமையாக பிளாங்காக (Blank) இருக்கும்.
+            // =========================================================================
+            const IMAGE_URL = ""; 
+
+            const photoWrapper = document.getElementById('photoWrapper');
+            const photoCard = document.getElementById('photoCard');
+            const displayImage = document.getElementById('displayImage');
+
+            const hasImage = IMAGE_URL && IMAGE_URL.trim() !== "";
+
+            if (hasImage) {
+                displayImage.onload = () => {
+                    photoWrapper.classList.add('active');
+                    setTimeout(() => {
+                        photoCard.classList.add('reveal');
+                    }, 3500);
+                };
+                displayImage.onerror = () => {
+                    photoWrapper.classList.remove('active');
+                };
+                displayImage.src = IMAGE_URL;
+            }
+
+            // =========================================================================
+            // 2. THREE.JS 3D SCENE & CAMERA SETUP
+            // =========================================================================
+            const container = document.getElementById('canvas-container');
+            const scene = new THREE.Scene();
+
+            const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 1.2, 11.5);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.2;
+            container.appendChild(renderer.domElement);
+
+            // 3D காட்சி ரெடியானதும் Loading எழுத்தை மறைக்க
+            statusMsg.style.display = 'none';
+
+            // மவுஸ் & டச் மூலம் 360 டிகிரி திருப்ப OrbitControls
+            const controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.enablePan = false;
+            controls.minDistance = 5;
+            controls.maxDistance = 20;
+
+            // =========================================================================
+            // 3. LIGHTING
+            // =========================================================================
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+            scene.add(ambientLight);
+
+            const mainLight = new THREE.DirectionalLight(0xffe6f2, 1.5);
+            mainLight.position.set(4, 8, 6);
+            scene.add(mainLight);
+
+            const rimLight = new THREE.PointLight(0xff4da6, 1.8, 25);
+            rimLight.position.set(-4, 4, -4);
+            scene.add(rimLight);
+
+            const bottomGlow = new THREE.PointLight(0x66ff99, 0.9, 15);
+            bottomGlow.position.set(0, -3, 3);
+            scene.add(bottomGlow);
+
+            // =========================================================================
+            // 4. PROCEDURAL TEXTURE GENERATOR (லில்லி இதழ்களின் நிறம் & புள்ளிகள்)
+            // =========================================================================
+            function createLilyPetalTexture() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 256;
+                canvas.height = 512;
+                const ctx = canvas.getContext('2d');
+
+                const grad = ctx.createLinearGradient(0, 512, 0, 0);
+                grad.addColorStop(0.0, '#7cb342');
+                grad.addColorStop(0.25, '#e91e63');
+                grad.addColorStop(0.75, '#ff6090');
+                grad.addColorStop(1.0, '#fff59d');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 256, 512);
+
+                const edgeGrad = ctx.createLinearGradient(0, 0, 256, 0);
+                edgeGrad.addColorStop(0.0, 'rgba(220, 237, 200, 0.85)');
+                edgeGrad.addColorStop(0.15, 'rgba(233, 30, 99, 0)');
+                edgeGrad.addColorStop(0.85, 'rgba(233, 30, 99, 0)');
+                edgeGrad.addColorStop(1.0, 'rgba(220, 237, 200, 0.85)');
+                ctx.fillStyle = edgeGrad;
+                ctx.fillRect(0, 0, 256, 512);
+
+                ctx.strokeStyle = 'rgba(255, 235, 238, 0.5)';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(128, 512);
+                ctx.lineTo(128, 30);
+                ctx.stroke();
+
+                for (let i = 0; i < 110; i++) {
+                    const y = 140 + Math.random() * 290;
+                    const spread = Math.sin(((y - 140) / 290) * Math.PI) * 75;
+                    const x = 128 + (Math.random() - 0.5) * 2 * spread;
+                    const radius = 1.5 + Math.random() * 2.5;
+
+                    ctx.fillStyle = 'rgba(105, 10, 40, 0.75)';
+                    ctx.beginPath();
+                    ctx.ellipse(x, y, radius, radius * 1.5, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                return new THREE.CanvasTexture(canvas);
+            }
+
+            const petalTexture = createLilyPetalTexture();
+
+            // =========================================================================
+            // 5. 3D LILY FLOWER BUILDER
+            // =========================================================================
+            function createLilyPetalGeometry(length, width, curlAmount) {
+                const segX = 16;
+                const segY = 28;
+                const geo = new THREE.PlaneGeometry(width, length, segX, segY);
+                geo.translate(0, length / 2, 0);
+
+                const pos = geo.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    let x = pos.getX(i);
+                    let y = pos.getY(i);
+                    let t = y / length;
+
+                    let widthProfile = Math.sin(Math.pow(t, 0.75) * Math.PI);
+                    let ruffle = Math.sin(t * Math.PI * 5) * 0.06 * Math.abs(x / (width * 0.5));
+                    x = x * widthProfile * 1.25;
+
+                    let z = -Math.pow(t, 2.1) * curlAmount;
+                    z += Math.pow(x / (width * 0.6), 2) * 0.14 * (1 - t * 0.5);
+                    z += ruffle;
+
+                    pos.setXYZ(i, x, y, z);
+                }
+                geo.computeVertexNormals();
+                return geo;
+            }
+
+            function createSingleLily(scale = 1.0) {
+                const flowerRoot = new THREE.Group();
+                const petalsList = [];
+
+                const petalMat = new THREE.MeshStandardMaterial({
+                    map: petalTexture,
+                    roughness: 0.4,
+                    metalness: 0.05,
+                    side: THREE.DoubleSide
+                });
+
+                for (let i = 0; i < 6; i++) {
+                    const isInner = i % 2 === 0;
+                    const length = isInner ? 1.55 : 1.48;
+                    const width = isInner ? 0.68 : 0.58;
+                    const curl = isInner ? 0.65 : 0.78;
+
+                    const petalGeo = createLilyPetalGeometry(length, width, curl);
+                    const petalMesh = new THREE.Mesh(petalGeo, petalMat);
+
+                    const pivot = new THREE.Group();
+                    pivot.rotation.y = (i / 6) * Math.PI * 2;
+                    if (isInner) pivot.position.y = 0.03;
+
+                    petalMesh.rotation.x = 0.12;
+                    pivot.add(petalMesh);
+                    flowerRoot.add(pivot);
+
+                    petalsList.push({
+                        mesh: petalMesh,
+                        targetOpenAngle: isInner ? 0.92 : 1.08
+                    });
+                }
+
+                // மகரந்தக் கம்பிகள் (Stamens)
+                const filamentMat = new THREE.MeshStandardMaterial({ color: 0xdcedc8, roughness: 0.5 });
+                const antherMat = new THREE.MeshStandardMaterial({ color: 0xffb300, roughness: 0.3, emissive: 0x331a00 });
+
+                for (let i = 0; i < 6; i++) {
+                    const angle = (i / 6) * Math.PI * 2 + 0.25;
+                    const curve = new THREE.CatmullRomCurve3([
+                        new THREE.Vector3(0, 0, 0),
+                        new THREE.Vector3(Math.cos(angle) * 0.12, 0.55, Math.sin(angle) * 0.12),
+                        new THREE.Vector3(Math.cos(angle) * 0.28, 1.05, Math.sin(angle) * 0.28)
+                    ]);
+                    const filGeo = new THREE.TubeGeometry(curve, 10, 0.015, 6, false);
+                    flowerRoot.add(new THREE.Mesh(filGeo, filamentMat));
+
+                    const antherGeo = new THREE.SphereGeometry(0.045, 8, 8);
+                    antherGeo.scale(1, 2.2, 0.7);
+                    const anther = new THREE.Mesh(antherGeo, antherMat);
+                    anther.position.set(Math.cos(angle) * 0.28, 1.07, Math.sin(angle) * 0.28);
+                    anther.rotation.z = Math.cos(angle) * 0.6;
+                    anther.rotation.x = -Math.sin(angle) * 0.6;
+                    flowerRoot.add(anther);
+                }
+
+                // நடு சூலகம் (Pistil)
+                const pistilCurve = new THREE.CatmullRomCurve3([
+                    new THREE.Vector3(0, 0, 0),
+                    new THREE.Vector3(0.03, 0.65, 0.02),
+                    new THREE.Vector3(0.06, 1.22, 0.04)
+                ]);
+                const pistilGeo = new THREE.TubeGeometry(pistilCurve, 10, 0.022, 8, false);
+                flowerRoot.add(new THREE.Mesh(pistilGeo, new THREE.MeshStandardMaterial({ color: 0x9ccc65 })));
+
+                const stigma = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.055, 10, 10),
+                    new THREE.MeshStandardMaterial({ color: 0x558b2f })
+                );
+                stigma.position.set(0.06, 1.23, 0.04);
+                flowerRoot.add(stigma);
+
+                flowerRoot.scale.setScalar(scale);
+                return { flowerRoot, petalsList };
+            }
+
+            // =========================================================================
+            // 6. PLANT & STEMS ASSEMBLY (4 லில்லி பூக்கள் கொண்ட செடி)
+            // =========================================================================
+            const bouquetGroup = new THREE.Group();
+            bouquetGroup.position.x = hasImage ? -1.8 : 0;
+            bouquetGroup.position.y = -2.8;
+            scene.add(bouquetGroup);
+
+            const stemMaterial = new THREE.MeshStandardMaterial({
+                color: 0x2e7d32,
+                roughness: 0.65,
+                metalness: 0.05
+            });
+
+            const leafMaterial = new THREE.MeshStandardMaterial({
+                color: 0x388e3c,
+                roughness: 0.55,
+                side: THREE.DoubleSide
+            });
+
+            function createLeaf(length = 1.6, width = 0.32) {
+                const geo = new THREE.PlaneGeometry(width, length, 6, 14);
+                geo.translate(0, length / 2, 0);
+                const pos = geo.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    let x = pos.getX(i);
+                    let y = pos.getY(i);
+                    let t = y / length;
+                    let profile = Math.sin(Math.pow(t, 0.65) * Math.PI);
+                    x *= profile;
+                    let z = -Math.pow(t, 1.8) * 0.45 + Math.pow(x / width, 2) * 0.08;
+                    pos.setXYZ(i, x, y, z);
+                }
+                geo.computeVertexNormals();
+                return new THREE.Mesh(geo, leafMaterial);
+            }
+
+            function createBranch(points, radiusBottom, radiusTop, leafCount) {
+                const curve = new THREE.CatmullRomCurve3(points);
+                const tubeGeo = new THREE.TubeGeometry(curve, 24, radiusBottom, 8, false);
+                
+                const pos = tubeGeo.attributes.position;
+                const center = new THREE.Vector3();
+                for (let i = 0; i < pos.count; i++) {
+                    const t = Math.floor(i / 9) / 24;
+                    curve.getPointAt(Math.min(t, 1), center);
+                    const v = new THREE.Vector3().fromBufferAttribute(pos, i);
+                    const scale = 1 - t * (1 - radiusTop / radiusBottom);
+                    v.sub(center).multiplyScalar(scale).add(center);
+                    pos.setXYZ(i, v.x, v.y, v.z);
+                }
+                tubeGeo.computeVertexNormals();
+
+                bouquetGroup.add(new THREE.Mesh(tubeGeo, stemMaterial));
+
+                for (let i = 0; i < leafCount; i++) {
+                    const t = 0.2 + (i / leafCount) * 0.55;
+                    const pt = curve.getPointAt(t);
+                    const leaf = createLeaf(1.3 + Math.random() * 0.4, 0.28);
+                    leaf.position.copy(pt);
+                    leaf.rotation.y = i * 2.2 + 0.5;
+                    leaf.rotation.x = 0.65 + Math.random() * 0.3;
+                    bouquetGroup.add(leaf);
+                }
+
+                return curve.getPointAt(1);
+            }
+
+            const branchesConfig = [
+                {
+                    points: [
+                        new THREE.Vector3(0.0, 0.0, 0.0),
+                        new THREE.Vector3(-0.3, 2.2, 0.1),
+                        new THREE.Vector3(-0.85, 4.3, 0.25),
+                        new THREE.Vector3(-1.35, 5.6, 0.35)
+                    ],
+                    scale: 1.05,
+                    rot: [0.55, 0.3, 0.4],
+                    delay: 0.2
+                },
+                {
+                    points: [
+                        new THREE.Vector3(0.05, 0.0, -0.05),
+                        new THREE.Vector3(0.45, 2.0, -0.1),
+                        new THREE.Vector3(1.1, 3.9, 0.1),
+                        new THREE.Vector3(1.55, 5.1, 0.2)
+                    ],
+                    scale: 1.0,
+                    rot: [0.6, -0.35, -0.45],
+                    delay: 0.5
+                },
+                {
+                    points: [
+                        new THREE.Vector3(-0.05, 0.5, 0.05),
+                        new THREE.Vector3(-0.6, 2.1, 0.3),
+                        new THREE.Vector3(-1.25, 3.3, 0.55)
+                    ],
+                    scale: 0.92,
+                    rot: [0.75, 0.25, 0.5],
+                    delay: 0.8
+                },
+                {
+                    points: [
+                        new THREE.Vector3(0.05, 0.4, 0.05),
+                        new THREE.Vector3(0.55, 1.8, 0.25),
+                        new THREE.Vector3(1.15, 2.9, 0.45)
+                    ],
+                    scale: 0.88,
+                    rot: [0.8, -0.3, -0.55],
+                    delay: 1.1
+                }
+            ];
+
+            const flowersData = [];
+
+            branchesConfig.forEach((cfg) => {
+                const tipPos = createBranch(cfg.points, 0.075, 0.035, 5);
+                const lily = createSingleLily(cfg.scale);
+                lily.flowerRoot.position.copy(tipPos);
+                lily.flowerRoot.rotation.set(cfg.rot[0], cfg.rot[1], cfg.rot[2]);
+                bouquetGroup.add(lily.flowerRoot);
+
+                flowersData.push({
+                    petals: lily.petalsList,
+                    delay: cfg.delay
+                });
+            });
+
+            // =========================================================================
+            // 7. ANIMATION LOOP
+            // =========================================================================
+            const clock = new THREE.Clock();
+            bouquetGroup.scale.set(0.01, 0.01, 0.01);
+
+            function animate() {
+                requestAnimationFrame(animate);
+                const elapsed = clock.getElapsedTime();
+
+                const growProgress = Math.min(elapsed / 2.2, 1);
+                const easeGrow = 1 - Math.pow(1 - growProgress, 3);
+                bouquetGroup.scale.set(easeGrow, easeGrow, easeGrow);
+
+                flowersData.forEach((fData) => {
+                    if (elapsed > fData.delay) {
+                        const bloomElapsed = elapsed - fData.delay;
+                        const p = Math.min(bloomElapsed / 2.4, 1);
+                        const easeBloom = 1 - Math.pow(1 - p, 3);
+
+                        fData.petals.forEach((petalObj) => {
+                            petalObj.mesh.rotation.x = 0.12 + (petalObj.targetOpenAngle - 0.12) * easeBloom;
+                        });
+                    }
+                });
+
+                bouquetGroup.rotation.z = Math.sin(elapsed * 0.8) * 0.025;
+
+                controls.update();
+                renderer.render(scene, camera);
+            }
+
+            animate();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+        } catch (err) {
+            statusMsg.style.display = 'block';
+            statusMsg.innerText = "Error: " + err.message;
+        }
+    </script>
+</body>
+</html>
